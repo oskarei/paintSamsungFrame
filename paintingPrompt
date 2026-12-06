@@ -15,9 +15,10 @@
 
 {art_style} painting of a domestic pet.
 
-The pet (identity reference only -- this says WHO the pet is, not HOW to
-render him; keep the traits that make him recognisable, but the fine
-fur-level detail below is not a rendering instruction):
+The pet (identity reference -- this says WHO the pet is, not HOW to render
+him. His colouring, markings and eye colour are fixed and must match this
+description exactly; so must the traits that make him recognisable. Only the
+fine fur-level texture detail is not a rendering instruction):
 {pet_description}
 
 Setting: {environment}
@@ -32,7 +33,9 @@ same flat colour or pattern, the same line, brushwork, tiles, glass or cut
 marks. If the style is flat, geometric, ornamental or abstracted, so is the
 pet. He must never look like a realistic animal pasted onto a stylised
 background. Where faithfulness to the style conflicts with anatomical or fur
-detail, the style wins. Not photorealistic, not cartoonish.
+detail, the style wins -- but stylise his shapes, line and texture, never
+his colours: his coat and eye colours stay true to the description even when
+the palette around him is different. Not photorealistic, not cartoonish.
 
 Composition: gallery-quality, 16:9 landscape orientation, the pet as the clear
 focal point, balanced negative space. No text, no captions, no signatures,
