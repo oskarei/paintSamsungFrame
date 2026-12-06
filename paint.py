@@ -57,6 +57,22 @@ IMAGE_SIZE     = "4K"                            # uppercase K is required
 RECENT_COUNT   = 14                              # scenes to look back on / avoid
 ARCHIVE_KEEP   = 90                              # days of paintings to keep on disk
 
+# Seasonal themes: (start (month, day), end (month, day), name, guidance).
+# Both ends inclusive; a range may wrap past New Year. First match wins.
+# On a themed day the scene is steered towards the theme; the art style is
+# still picked at random.
+SEASONAL_THEMES = [
+    ((12, 1), (12, 29), "Christmas",
+     "Vary how Christmas shows up -- snowy streets, candlelit windows, advent "
+     "calendars, holiday baking, Christmas markets, Nordic Yule, winter "
+     "forests, wrapped gifts, a decorated tree -- not the same tree-and-presents "
+     "scene every day."),
+    ((12, 30), (1, 1), "New Year",
+     "Think fireworks over a city or the sea, midnight countdowns, New Year's "
+     "bonfires, champagne and confetti, the quiet morning after -- the turning "
+     "of the year."),
+]
+
 # Optional: also upload each painting to Contentstack as an asset.
 # Set this to False to skip the Contentstack step entirely.
 uploadToContentstack = True
@@ -209,9 +225,33 @@ def prune_archive(keep: int = ARCHIVE_KEEP) -> None:
 # The pet is deliberately NOT mentioned here, so the scene history stays
 # reusable even if the pet changes later.
 # ----------------------------------------------------------------------
+def current_theme(today: datetime.date) -> tuple[str, str] | None:
+    """Return (name, guidance) of the seasonal theme active on `today`,
+    or None. Ranges are inclusive and may wrap past New Year."""
+    md = (today.month, today.day)
+    for start, end, name, guidance in SEASONAL_THEMES:
+        if start <= end:
+            active = start <= md <= end
+        else:
+            active = md >= start or md <= end
+        if active:
+            return name, guidance
+    return None
+
+
 def generate_scene(recent: list[dict]) -> dict:
     art_style = random.choice(load_art_styles())
     log.info("Picked art style: %s", art_style)
+
+    theme = current_theme(datetime.date.today())
+    theme_block = ""
+    if theme:
+        name, guidance = theme
+        log.info("Seasonal theme: %s", name)
+        theme_block = f"""
+Seasonal theme for today: {name}. The scene must clearly evoke it, while
+still genuinely suiting the art style. {guidance}
+"""
 
     prompt = f"""You are an art director planning a daily series of paintings
 of a domestic pet. The art style for today has already been chosen:
@@ -222,7 +262,7 @@ Invent ONE scene for today that genuinely suits that style. Do NOT describe
 the pet itself -- only its surroundings and what it is doing. The scene must
 be clearly distinct from the recent scenes listed below: a different
 environment, a different activity, a different time of day and overall feel.
-
+{theme_block}
 Recent scenes to avoid repeating:
 {format_recent(recent)}
 
@@ -248,6 +288,8 @@ Respond with a JSON object containing exactly these keys:
     )
     scene = json.loads(response.text)
     scene["art_style"] = art_style       # Python-side, not Gemini-side
+    if theme:
+        scene["theme"] = theme[0]
     log.info("Scene: %s", scene)
     return scene
 

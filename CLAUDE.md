@@ -27,7 +27,9 @@ No package structure — both scripts stand alone by design.
 2. **Generate scene** — Python picks today's art style at random from
    `artStyles`, then Gemini (`gemini-2.5-flash`) invents an environment +
    activity + mood + palette that suit it, explicitly told to differ from
-   the recent 14.
+   the recent 14. On dates covered by `SEASONAL_THEMES` (Christmas, New
+   Year) the scene prompt is also steered towards that theme, and the theme
+   name is saved as `scene["theme"]` in the archive JSON.
 3. **Build prompt** — pure string assembly: the `paintingPrompt` template is
    filled in with the scene values and the pet description. No second LLM
    call here.
@@ -119,6 +121,9 @@ No package structure — both scripts stand alone by design.
 - `RECENT_COUNT` (14) — how many past scenes are fed back in for dedup.
 - `ARCHIVE_KEEP` (90) — days of paintings kept on disk. JSON sidecars are never
   pruned below `RECENT_COUNT` even if this is set lower.
+- `SEASONAL_THEMES` — date ranges (inclusive, may wrap past New Year) with a
+  theme name and scene guidance. Default: Christmas Dec 1–29, New Year
+  Dec 30 – Jan 1.
 - `csFolder`, `csTag` — Contentstack folder uid and asset tag.
 - `csEnvironments`, `csLocales` — Contentstack environments and locales the
   newly uploaded asset is published to.
