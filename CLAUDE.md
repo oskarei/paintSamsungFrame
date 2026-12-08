@@ -16,16 +16,24 @@ to 16:9 if needed and rejects sources too small to fill 3840x2160 without
 upscaling. It tracks its own `manual_state.json` so it doesn't trample
 `paint.py`'s `state.json`.
 
-No package structure — both scripts stand alone by design.
+`web.py` is a small Flask page on the Pi (port 8080, home network, no login)
+for browsing the archive and rating art styles LIKED / UNKNOWN / DISLIKED. It
+runs as the systemd service in `paint-web.service`.
+
+No package structure — the scripts stand alone by design. The one exception
+is `styles.py`, shared by `paint.py` and `web.py` (style ratings + picking);
+`web.py` can't import `paint.py` because that sets up Gemini and logging at
+import time.
 
 ## Daily flow
 
 1. **Load inputs** — read `petDescription` (plain-text pet description),
-   `artStyles` (one curated art style per line), `paintingPrompt` (the
+   the style ratings (`styles.json`, see below), `paintingPrompt` (the
    image-prompt template), and the last 14 archived scenes from
    `archive/*.json`.
-2. **Generate scene** — Python picks today's art style at random from
-   `artStyles`, then Gemini (`gemini-2.5-flash`) invents an environment +
+2. **Generate scene** — Python picks today's art style from the ratings:
+   LIKED 2/3 of the time, UNKNOWN 1/3, DISLIKED never (if one pool is empty
+   the other is used). Then Gemini (`gemini-2.5-flash`) invents an environment +
    activity + mood + palette that suit it, explicitly told to differ from
    the recent 14. On dates covered by `SEASONAL_THEMES` (Christmas, New
    Year) the scene prompt is also steered towards that theme, and the theme
@@ -65,7 +73,7 @@ No package structure — both scripts stand alone by design.
 ## Environment
 
 - Runs in a `.venv` on a Raspberry Pi. Python 3.11.
-- Dependencies: `google-genai`, `pillow`, `requests`, `samsungtvws`.
+- Dependencies: `google-genai`, `pillow`, `requests`, `samsungtvws`, `flask` (web.py only).
 - Required env vars (names only — never commit values):
   - `GEMINI_API_KEY` — Gemini API key
   - `FRAME_TV_IP` — local IP of the Samsung Frame TV
@@ -79,7 +87,13 @@ No package structure — both scripts stand alone by design.
     working example (the maintainer's own cat); not a secret. Users overwrite
     it with their own pet — and can leave it uncommitted locally if they want.
   - `token.txt` — Samsung TV pairing token, created on first run (not in git)
-  - `artStyles` — curated art-style list, one per line; committed to git
+  - `artStyles` — art-style catalogue, one per line; committed to git. It
+    only seeds the ratings: styles here that `styles.json` doesn't know are
+    added as UNKNOWN on every load.
+  - `styles.json` — the style ratings `{style: liked|unknown|disliked}`.
+    Lives on the Pi, gitignored, owned by the web page. **Never deploy it from
+    a laptop** — that would wipe the ratings. Created from `artStyles` on
+    first run.
   - `paintingPrompt` — image-prompt template with `{art_style}`, `{pet_description}`,
     `{environment}`, `{activity}`, `{mood}`, `{palette}` placeholders. Lines
     starting with `#` are stripped at load; blank lines preserved. Committed
@@ -131,8 +145,10 @@ No package structure — both scripts stand alone by design.
 ## Current state
 
 Working: end-to-end daily flow — scene generation with dedup, 4K image
-generation, Frame upload, archive + prune, Contentstack upload.
+generation, Frame upload, archive + prune, Contentstack upload, seasonal
+themes, style ratings with the web page on the Pi.
 
 ## Open / next
 
-- Possible later: a public gallery view of the archive.
+- Possible later: a public (internet-facing) gallery of the archive. The web
+  page today is home-network only, with no login.

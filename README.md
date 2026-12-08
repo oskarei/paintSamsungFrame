@@ -12,7 +12,7 @@ If you've got a Frame, an always-on computer (Raspberry Pi, NAS, an old laptop, 
 
 Once a day (cron, on the Pi):
 
-1. **Pick an art style.** Random pick from `artStyles` — a curated list of ~60 signature styles. Hokusai woodblock one day, Sargent oil portrait the next, Hopper urban realism after that.
+1. **Pick an art style.** Every style is rated LIKED, UNKNOWN or DISLIKED (on a small web page on the Pi). A LIKED style is picked 2/3 of the time and an UNKNOWN one 1/3; DISLIKED styles are never used again.
 2. **Invent a scene.** Gemini Flash (`gemini-2.5-flash`) writes an environment + activity + mood + palette that suits the chosen style. It's explicitly told to differ from the last 14 paintings so the gallery doesn't loop.
 3. **Build the prompt.** Plain Python templating — your pet description gets stitched into the scene. No second LLM call here; that would just be slow and expensive.
 4. **Paint it.** Gemini 3 Pro Image (a.k.a. Nano Banana Pro, `gemini-3-pro-image-preview`) renders the image *natively at 4K, 16:9*. No upscaling.
@@ -28,9 +28,9 @@ Roughly one minute end to end. By breakfast, there's a fresh painting on the wal
 ## The flow, at a glance
 
 ```
-        artStyles ──┐
-                    │
-         (random)   │            ┌─────────────────────────┐
+      styles.json ──┐   (liked 2/3,
+                    │    unknown 1/3)
+                    │            ┌─────────────────────────┐
                     └─► today's ─► Gemini Flash (scene) ───┤
                         style       env/activity/mood/      │
                                     palette                 │
@@ -110,7 +110,7 @@ Text only is deliberate. Passing a reference photo makes Gemini drop the photo i
 
 ### 4. Curate art styles (optional)
 
-`artStyles` is committed with ~60 signature styles. One per line, lines starting with `#` are comments. Add, remove, retire as you like.
+`artStyles` is committed with ~80 signature styles. One per line, lines starting with `#` are comments. It's the catalogue: on first run every style in it starts as UNKNOWN in `styles.json`, and styles you add to it later are picked up automatically. Day to day you rate styles on the web page instead (see below).
 
 The rule: **keep entries signature-like** ("Sumi-e ink wash", "Klimt gold leaf"), not bloated qualifiers ("...emphasising ethereal light and pastoral calm..."). Gemini fills in the mood and palette itself based on the style name.
 
@@ -180,6 +180,24 @@ It centre-crops to 16:9 if your image isn't already, then downscales to 3840×21
 
 `push.py` keeps its own `manual_state.json` so it doesn't interfere with `paint.py`'s cleanup logic. Each script deletes only the previous image *it* uploaded.
 
+### `web.py` — gallery and style ratings
+
+A small Flask page on the Pi, at `http://<pi-address>:8080`:
+
+- **Gallery** — every archived painting with its date, style and theme. Like / Unknown / Dislike buttons rate that painting's *style*.
+- **Painting page** — the full image and its scene.
+- **Styles** — all styles in three columns (liked, unknown, disliked), with how often each has been used. Move styles between columns, or add a new one.
+
+Ratings are saved to `styles.json`, which `paint.py` reads on its next run. There's no login, so keep it on your home network. To run it as a service:
+
+```bash
+.venv/bin/pip install flask
+sudo cp paint-web.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now paint-web
+```
+
+Edit the paths and user in `paint-web.service` first if your setup differs.
+
 ---
 
 ## Files in the repo
@@ -189,7 +207,11 @@ It centre-crops to 16:9 if your image isn't already, then downscales to 3840×21
 | `paint.py` | Daily generation flow (cron) | yes |
 | `push.py` | Manual override push | yes |
 | `paintingPrompt` | Image-prompt template, editable | yes |
-| `artStyles` | Curated art-style list | yes |
+| `web.py` | Gallery + style-ratings web page (Pi) | yes |
+| `styles.py` | Style ratings + daily pick, shared by `paint.py` and `web.py` | yes |
+| `paint-web.service` | systemd unit for `web.py` | yes |
+| `artStyles` | Art-style catalogue (seeds the ratings) | yes |
+| `styles.json` | Style ratings, edited from the web page | no |
 | `petDescription` | Pet description — my cat's, kept as an example to overwrite | yes |
 | `requirements.txt` | Python deps | yes |
 | `CLAUDE.md` | Project context for AI coding assistants | yes |
@@ -205,7 +227,7 @@ It centre-crops to 16:9 if your image isn't already, then downscales to 3840×21
 ## Customisation ideas
 
 - **Different pet.** Edit `petDescription`. Cat → dog → axolotl → tortoise. The rest of the pipeline is pet-agnostic.
-- **Narrow the style range.** Want only oil paintings? Delete every non-oil line in `artStyles`. Want only watercolours? Same idea.
+- **Narrow the style range.** Want only oil paintings? Dislike every non-oil style on the Styles page. Want only watercolours? Same idea.
 - **Different mood for the prompt.** Edit `paintingPrompt`. Want black-and-white only? Add a constraint. Want a different framing? Rewrite the composition block.
 - **Different schedule.** Move the cron earlier, later, weekly, on Sundays only. Cron is your oyster.
 - **Skip Contentstack.** Set `uploadToContentstack = False` at the top of `paint.py`. The CS step is fully optional.
@@ -236,7 +258,7 @@ Things that each cost a debugging round at some point. Future-me, future-you: do
 
 ## Roadmap
 
-- A small public gallery view of the archive (web page, RSS feed, something).
+- A public gallery of the archive (today's web page is home-network only).
 - Optional: scheduled cron variants per art-style category, in case you want only oil paintings on Sundays.
 
 ---

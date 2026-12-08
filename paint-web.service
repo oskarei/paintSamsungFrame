@@ -1,0 +1,18 @@
+# systemd unit for web.py -- the paintings / style-ratings page on the Pi.
+# Install:
+#   sudo cp paint-web.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now paint-web
+[Unit]
+Description=Paintings and art-style ratings web page
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=oskar
+WorkingDirectory=/home/oskar/projects/paintSamsungFrame
+ExecStart=/home/oskar/projects/paintSamsungFrame/.venv/bin/python web.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

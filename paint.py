@@ -6,7 +6,8 @@ to a Samsung Frame TV. Uses the Gemini API for everything.
 Flow:
   1. recent_scenes() reads the last 14 archived scenes (environment + activity
      only — the pet itself is never part of this)
-  2. Python picks today's art style at random from the artStyles file, then
+  2. Python picks today's art style from the ratings in styles.json (LIKED
+     2/3 of the time, UNKNOWN 1/3, DISLIKED never -- see styles.py), then
      Gemini (text) invents an environment + activity + mood + palette that
      suit that style, told to differ from those recent scenes
   3. The scene is combined with the petDescription file into a painting prompt
@@ -32,7 +33,6 @@ import json
 import time
 import base64
 import socket
-import random
 import logging
 import datetime
 from pathlib import Path
@@ -43,6 +43,8 @@ from google.genai import types
 from google.genai import errors as genai_errors
 from PIL import Image
 from samsungtvws import SamsungTVWS
+
+from styles import load_ratings, pick_style   # shared with web.py
 
 # ----------------------------------------------------------------------
 # Configuration
@@ -91,7 +93,6 @@ STATE_FILE    = BASE_DIR / "state.json"
 LOG_FILE      = BASE_DIR / "daily_cat_art.log"
 TOKEN_FILE    = BASE_DIR / "token.txt"
 PET_DESC_FILE = BASE_DIR / "petDescription"      # plain-text pet description
-ART_STYLES_FILE = BASE_DIR / "artStyles"         # plain text, one art style per line
 PAINTING_PROMPT_FILE = BASE_DIR / "paintingPrompt"   # image-prompt template (editable)
 
 # HTTP status codes worth retrying — transient server / rate-limit errors.
@@ -141,21 +142,6 @@ def load_pet_description() -> str:
     if not text:
         raise ValueError(f"Pet description file is empty: {PET_DESC_FILE}")
     return text
-
-
-def load_art_styles() -> list[str]:
-    """Read the curated art-style list. One style per line; blank lines and
-    lines starting with '#' are ignored so the file can stay annotated."""
-    if not ART_STYLES_FILE.exists():
-        raise FileNotFoundError(f"Art styles file not found: {ART_STYLES_FILE}")
-    styles = []
-    for line in ART_STYLES_FILE.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line and not line.startswith("#"):
-            styles.append(line)
-    if not styles:
-        raise ValueError(f"Art styles file has no usable lines: {ART_STYLES_FILE}")
-    return styles
 
 
 def load_painting_prompt() -> str:
@@ -220,7 +206,7 @@ def prune_archive(keep: int = ARCHIVE_KEEP) -> None:
 
 
 # ----------------------------------------------------------------------
-# Stage 1 — Python picks the art style at random from artStyles, then
+# Stage 1 — Python picks the art style from the ratings (styles.py), then
 # Gemini invents an environment + activity + mood + palette that suit it.
 # The pet is deliberately NOT mentioned here, so the scene history stays
 # reusable even if the pet changes later.
@@ -240,8 +226,8 @@ def current_theme(today: datetime.date) -> tuple[str, str] | None:
 
 
 def generate_scene(recent: list[dict]) -> dict:
-    art_style = random.choice(load_art_styles())
-    log.info("Picked art style: %s", art_style)
+    art_style, pool = pick_style(load_ratings())
+    log.info("Picked art style: %s (%s)", art_style, pool)
 
     theme = current_theme(datetime.date.today())
     theme_block = ""

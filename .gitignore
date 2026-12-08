@@ -8,6 +8,8 @@ token.txt
 archive/
 state.json
 manual_state.json
+styles.json
+styles.json.tmp
 
 # Byte-compiled / optimized / DLL files
 __pycache__/
